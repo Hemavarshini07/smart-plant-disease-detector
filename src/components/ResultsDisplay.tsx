@@ -10,9 +10,10 @@ import {
   Camera,
   AlertCircle 
 } from "lucide-react";
+import type { DetectionResult, DetectionFailure } from "@/types/detection";
 
 interface ResultsDisplayProps {
-  result: any;
+  result: DetectionResult;
   onStartOver: () => void;
   onBackToUpload: () => void;
 }
@@ -30,7 +31,7 @@ export const ResultsDisplay = ({ result, onStartOver, onBackToUpload }: ResultsD
               <CardTitle className="text-2xl text-destructive">Detection Failed</CardTitle>
             </CardHeader>
             <CardContent className="text-center space-y-4">
-              <p className="text-lg">{result.error}</p>
+              <p className="text-lg">{(result as DetectionFailure).error}</p>
               <p className="text-muted-foreground">
                 Please ensure you upload a clear image of a plant leaf for accurate disease detection.
               </p>

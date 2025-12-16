@@ -2,12 +2,13 @@ import { useState } from "react";
 import { HeroSection } from "@/components/HeroSection";
 import { ImageUpload } from "@/components/ImageUpload";
 import { ResultsDisplay } from "@/components/ResultsDisplay";
+import type { DetectionResult } from "@/types/detection";
 
 type AppState = "home" | "upload" | "results";
 
 const Index = () => {
   const [currentState, setCurrentState] = useState<AppState>("home");
-  const [analysisResult, setAnalysisResult] = useState<any>(null);
+  const [analysisResult, setAnalysisResult] = useState<DetectionResult | null>(null);
 
   const handleGetStarted = () => {
     setCurrentState("upload");

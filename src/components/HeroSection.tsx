@@ -18,7 +18,7 @@ export const HeroSection = ({ onGetStarted }: HeroSectionProps) => {
       </div>
       
       {/* Content */}
-      <div className="relative z-10 max-w-4xl mx-auto px-4 text-center text-white">
+      <div className="relative z-10 max-w-4xl mx-auto px-4 text-center text-black">
         <div className="mb-8">
           <h1 className="text-5xl md:text-6xl font-bold mb-6 leading-tight">
             Smart Plant Disease
@@ -40,32 +40,13 @@ export const HeroSection = ({ onGetStarted }: HeroSectionProps) => {
             <Camera className="mr-2 h-5 w-5" />
             Start Detection
           </Button>
-          <Button 
-            variant="outline" 
-            size="lg"
-            className="text-lg px-8 py-4 border-white/30 text-white hover:bg-white/10"
-          >
-            Learn More
-          </Button>
         </div>
         
         {/* Features */}
         <div className="grid md:grid-cols-3 gap-8 max-w-3xl mx-auto">
-          <div className="flex flex-col items-center p-6 bg-white/10 rounded-lg backdrop-blur-sm">
-            <Camera className="h-12 w-12 text-accent mb-4" />
-            <h3 className="text-lg font-semibold mb-2">Instant Detection</h3>
-            <p className="text-sm opacity-80">Upload leaf images for immediate disease analysis</p>
-          </div>
-          <div className="flex flex-col items-center p-6 bg-white/10 rounded-lg backdrop-blur-sm">
-            <Shield className="h-12 w-12 text-accent mb-4" />
-            <h3 className="text-lg font-semibold mb-2">Expert Remedies</h3>
-            <p className="text-sm opacity-80">Get professional treatment recommendations</p>
-          </div>
-          <div className="flex flex-col items-center p-6 bg-white/10 rounded-lg backdrop-blur-sm">
-            <Smartphone className="h-12 w-12 text-accent mb-4" />
-            <h3 className="text-lg font-semibold mb-2">Mobile Ready</h3>
-            <p className="text-sm opacity-80">Works offline in remote farming areas</p>
-          </div>
+          
+          
+          
         </div>
       </div>
     </section>

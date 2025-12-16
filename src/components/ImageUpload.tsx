@@ -1,19 +1,110 @@
-import { useState, useRef } from "react";
+import { useState, useRef, useEffect } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Upload, Camera, X, CheckCircle, AlertCircle } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
+import type { DetectionResult } from "@/types/detection";
+import { analyzePlantImage, analyzePlantImageFallback } from "@/services/plantAnalysis";
 
 interface ImageUploadProps {
-  onImageAnalyzed: (result: any) => void;
+  onImageAnalyzed: (result: DetectionResult) => void;
   onBack: () => void;
 }
 
 export const ImageUpload = ({ onImageAnalyzed, onBack }: ImageUploadProps) => {
   const [selectedImage, setSelectedImage] = useState<string | null>(null);
   const [isAnalyzing, setIsAnalyzing] = useState(false);
+  const [isCameraActive, setIsCameraActive] = useState(false);
+  const [isLoadingCamera, setIsLoadingCamera] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const mediaStreamRef = useRef<MediaStream | null>(null);
   const { toast } = useToast();
+
+  const startCamera = async () => {
+    setIsLoadingCamera(true);
+    try {
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        throw new Error("Camera not supported on this device/browser");
+      }
+      
+      // Request camera access with simpler constraints
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: true,
+        audio: false,
+      });
+      
+      console.log("Camera stream obtained:", stream);
+      mediaStreamRef.current = stream;
+      
+      if (videoRef.current) {
+        console.log("Setting video source...");
+        videoRef.current.srcObject = stream;
+        
+        // Add event listeners to debug
+        videoRef.current.onloadedmetadata = () => {
+          console.log("Video metadata loaded");
+          videoRef.current?.play().catch(console.error);
+        };
+        
+        videoRef.current.oncanplay = () => {
+          console.log("Video can play");
+          setIsCameraActive(true);
+          setIsLoadingCamera(false);
+        };
+        
+        videoRef.current.onerror = (e) => {
+          console.error("Video error:", e);
+          setIsLoadingCamera(false);
+        };
+      }
+      
+    } catch (err) {
+      console.error("Camera error:", err);
+      setIsLoadingCamera(false);
+      toast({
+        title: "Unable to access camera",
+        description:
+          "Please grant camera permission or try a different device/browser.",
+        variant: "destructive",
+      });
+    }
+  };
+
+  const stopCamera = () => {
+    if (mediaStreamRef.current) {
+      mediaStreamRef.current.getTracks().forEach((t) => t.stop());
+      mediaStreamRef.current = null;
+    }
+    if (videoRef.current) {
+      videoRef.current.srcObject = null;
+    }
+    setIsCameraActive(false);
+  };
+
+  const capturePhoto = () => {
+    const video = videoRef.current;
+    if (!video) return;
+    const width = video.videoWidth;
+    const height = video.videoHeight;
+    if (!width || !height) return;
+    const canvas = document.createElement("canvas");
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+    ctx.drawImage(video, 0, 0, width, height);
+    const dataUrl = canvas.toDataURL("image/jpeg", 0.92);
+    setSelectedImage(dataUrl);
+    stopCamera();
+  };
+
+  useEffect(() => {
+    return () => {
+      // cleanup on unmount
+      stopCamera();
+    };
+  }, []);
 
   const handleImageSelect = (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
@@ -26,71 +117,63 @@ export const ImageUpload = ({ onImageAnalyzed, onBack }: ImageUploadProps) => {
     }
   };
 
-  const simulateAnalysis = async () => {
+  const analyzeImage = async () => {
+    if (!selectedImage) return;
     setIsAnalyzing(true);
-    
-    // Simulate API call delay
-    await new Promise(resolve => setTimeout(resolve, 2000));
-    
-    // Check if image looks like a human photo (very basic simulation)
-    const isHumanPhoto = selectedImage?.includes('data:image') && Math.random() > 0.7;
-    
-    if (isHumanPhoto) {
-      const result = {
-        success: false,
-        error: "Human photo detected. Please upload a clear image of a plant leaf.",
-        type: "invalid_image"
-      };
+
+    try {
+      // Show loading toast
+      toast({
+        title: "Analyzing plant image...",
+        description: "AI is examining your plant for diseases",
+      });
+
+      // Check if OpenAI API key is available
+      const hasApiKey = import.meta.env.VITE_OPENAI_API_KEY && 
+                       import.meta.env.VITE_OPENAI_API_KEY !== 'your_openai_api_key_here';
+
+      let result: DetectionResult;
+
+      if (hasApiKey) {
+        // Use OpenAI API for analysis
+        console.log("Using OpenAI API for plant analysis");
+        result = await analyzePlantImage(selectedImage);
+      } else {
+        // Fallback to basic analysis
+        console.log("OpenAI API key not configured, using fallback analysis");
+        toast({
+          title: "Using basic analysis",
+          description: "Configure OpenAI API key for advanced AI diagnosis",
+          variant: "default",
+        });
+        result = await analyzePlantImageFallback(selectedImage);
+      }
+
       onImageAnalyzed(result);
-    } else {
-      // Simulate plant disease detection
-      const diseases = [
-        {
-          name: "Early Blight",
-          confidence: 94,
-          severity: "Moderate",
-          description: "A common fungal disease affecting tomato plants, characterized by dark spots with concentric rings.",
-          remedies: [
-            "Remove affected leaves immediately",
-            "Apply copper-based fungicide every 7-10 days",
-            "Improve air circulation around plants",
-            "Water at soil level to avoid leaf wetness"
-          ],
-          prevention: [
-            "Rotate crops yearly",
-            "Plant resistant varieties",
-            "Maintain proper spacing between plants",
-            "Avoid overhead watering"
-          ]
-        },
-        {
-          name: "Healthy Leaf",
-          confidence: 98,
-          severity: "None",
-          description: "Your plant appears to be healthy! No disease detected.",
-          remedies: [
-            "Continue current care routine",
-            "Monitor regularly for any changes",
-            "Maintain proper watering schedule"
-          ],
-          prevention: [
-            "Keep soil well-drained",
-            "Provide adequate sunlight",
-            "Regular pruning of dead material"
-          ]
-        }
-      ];
+
+    } catch (error) {
+      console.error("Analysis error:", error);
       
-      const randomDisease = diseases[Math.floor(Math.random() * diseases.length)];
-      const result = {
-        success: true,
-        disease: randomDisease,
-        type: "detection_result"
-      };
-      onImageAnalyzed(result);
+      // Fallback to basic analysis if API fails
+      try {
+        const fallbackResult = await analyzePlantImageFallback(selectedImage);
+        onImageAnalyzed(fallbackResult);
+        
+        toast({
+          title: "Analysis completed",
+          description: "Used basic analysis due to API error",
+          variant: "default",
+        });
+      } catch (fallbackError) {
+        onImageAnalyzed({
+          success: false,
+          error: "Unable to analyze image. Please try a different photo.",
+          type: "invalid_image",
+        });
+      }
+    } finally {
+      setIsAnalyzing(false);
     }
-    
-    setIsAnalyzing(false);
   };
 
   const clearImage = () => {
@@ -116,40 +199,81 @@ export const ImageUpload = ({ onImageAnalyzed, onBack }: ImageUploadProps) => {
         <Card className="shadow-lg">
           <CardContent className="p-6">
             {!selectedImage ? (
-              <div className="text-center">
-                <div 
-                  className="border-2 border-dashed border-primary/30 rounded-lg p-12 mb-4 hover:border-primary/50 transition-colors cursor-pointer"
-                  onClick={() => fileInputRef.current?.click()}
-                >
-                  <Upload className="h-16 w-16 text-primary/60 mx-auto mb-4" />
-                  <h3 className="text-lg font-semibold mb-2">Upload Leaf Image</h3>
-                  <p className="text-muted-foreground mb-4">
-                    Click to browse or drag and drop your image here
-                  </p>
-                  <p className="text-sm text-muted-foreground">
-                    Supports JPG, PNG, WEBP up to 10MB
-                  </p>
+              isCameraActive || isLoadingCamera ? (
+                <div className="space-y-4">
+                  <div className="relative rounded-lg overflow-hidden bg-black">
+                    <video
+                      ref={videoRef}
+                      className="w-full h-80 object-cover"
+                      playsInline
+                      muted
+                      autoPlay
+                      controls={false}
+                    />
+                    <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
+                      <div className="w-64 h-48 border-2 border-white border-dashed rounded-lg opacity-50"></div>
+                    </div>
+                    {isLoadingCamera && (
+                      <div className="absolute inset-0 flex items-center justify-center bg-black bg-opacity-50">
+                        <div className="text-white text-center">
+                          <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-white mx-auto mb-2"></div>
+                          <p>Starting camera...</p>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                  <div className="flex gap-4 justify-center">
+                    <Button 
+                      variant="hero" 
+                      onClick={capturePhoto}
+                      disabled={isLoadingCamera}
+                    >
+                      <Camera className="mr-2 h-4 w-4" />
+                      Capture
+                    </Button>
+                    <Button variant="destructive" onClick={stopCamera}>
+                      <X className="mr-2 h-4 w-4" />
+                      Cancel
+                    </Button>
+                  </div>
                 </div>
-                
-                <div className="flex gap-4 justify-center">
-                  <Button variant="upload" onClick={() => fileInputRef.current?.click()}>
-                    <Upload className="mr-2 h-4 w-4" />
-                    Browse Files
-                  </Button>
-                  <Button variant="outline">
-                    <Camera className="mr-2 h-4 w-4" />
-                    Take Photo
-                  </Button>
+              ) : (
+                <div className="text-center">
+                  <div 
+                    className="border-2 border-dashed border-primary/30 rounded-lg p-12 mb-4 hover:border-primary/50 transition-colors cursor-pointer"
+                    onClick={() => fileInputRef.current?.click()}
+                  >
+                    <Upload className="h-16 w-16 text-primary/60 mx-auto mb-4" />
+                    <h3 className="text-lg font-semibold mb-2">Upload Leaf Image</h3>
+                    <p className="text-muted-foreground mb-4">
+                      Click to browse or drag and drop your image here
+                    </p>
+                    <p className="text-sm text-muted-foreground">
+                      Supports JPG, PNG, WEBP up to 10MB
+                    </p>
+                  </div>
+                  
+                  <div className="flex gap-4 justify-center">
+                    <Button variant="upload" onClick={() => fileInputRef.current?.click()}>
+                      <Upload className="mr-2 h-4 w-4" />
+                      Browse Files
+                    </Button>
+                    <Button variant="outline" onClick={startCamera}>
+                      <Camera className="mr-2 h-4 w-4" />
+                      Take Photo
+                    </Button>
+                  </div>
+                  
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    accept="image/*"
+                    capture
+                    onChange={handleImageSelect}
+                    className="hidden"
+                  />
                 </div>
-                
-                <input
-                  ref={fileInputRef}
-                  type="file"
-                  accept="image/*"
-                  onChange={handleImageSelect}
-                  className="hidden"
-                />
-              </div>
+              )
             ) : (
               <div className="space-y-4">
                 <div className="relative">
@@ -177,7 +301,7 @@ export const ImageUpload = ({ onImageAnalyzed, onBack }: ImageUploadProps) => {
                   <Button 
                     variant="hero" 
                     size="lg" 
-                    onClick={simulateAnalysis}
+                    onClick={analyzeImage}
                     disabled={isAnalyzing}
                     className="w-full"
                   >
